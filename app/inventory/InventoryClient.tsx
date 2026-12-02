@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useActionState, useMemo, useState } from "react";
+import React, { useActionState, useEffect, useMemo, useState } from "react";
 import { Boxes, Search, ScanBarcode, Plus, Pencil, X } from "lucide-react";
 import type { ProductRow } from "@/types/database";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
@@ -47,6 +47,12 @@ export function InventoryClient({
     INITIAL_STATE
   );
 
+  useEffect(() => {
+    if (updateState.ok) {
+      setEditingProduct(null);
+    }
+  }, [updateState.ok]);
+
   const categories = useMemo(() => {
     const set = new Set<string>();
     for (const p of initialProducts) {
@@ -77,17 +83,19 @@ export function InventoryClient({
     });
   }, [initialProducts, searchQuery, barcodeQuery, selectedCategory]);
 
+  const activeBanner = updateState.message ? updateState : createState;
+
   return (
     <div className="space-y-6">
-      {(createState.message || updateState.message) && (
+      {activeBanner.message && (
         <div
           className={`rounded-xl border px-4 py-3 text-xs font-medium ${
-            (createState.message ? createState.ok : updateState.ok)
+            activeBanner.ok
               ? "border-emerald-200 bg-emerald-50 text-emerald-900"
               : "border-red-200 bg-red-50 text-red-900"
           }`}
         >
-          {createState.message || updateState.message}
+          {activeBanner.message}
         </div>
       )}
 
@@ -282,6 +290,7 @@ export function InventoryClient({
           </div>
 
           <form
+            key={editingProduct.id}
             action={updateFormAction}
             className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
           >
@@ -363,7 +372,7 @@ export function InventoryClient({
               />
             </div>
 
-            <div className="flex items-center sm:col-span-2">
+            <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
               <label className="inline-flex items-center gap-2 text-xs text-[#1C2120]">
                 <input
                   type="checkbox"
@@ -372,6 +381,16 @@ export function InventoryClient({
                   className="rounded border-[#E5DFD3]"
                 />
                 <span>Published to customer online catalog</span>
+              </label>
+
+              <label className="inline-flex items-center gap-2 text-xs text-[#1C2120]">
+                <input
+                  type="checkbox"
+                  name="is_active"
+                  defaultChecked={editingProduct.is_active ?? true}
+                  className="rounded border-[#E5DFD3]"
+                />
+                <span>Active in store catalog (uncheck to archive)</span>
               </label>
             </div>
 

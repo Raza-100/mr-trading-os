@@ -40,6 +40,7 @@ export function BillingClient({
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [barcodeQuery, setBarcodeQuery] = useState("");
+  const [quickAddFeedback, setQuickAddFeedback] = useState<string | null>(null);
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [customerId, setCustomerId] = useState("");
   const [customerName, setCustomerName] = useState("");
@@ -59,6 +60,7 @@ export function BillingClient({
       setCustomerName("");
       setDiscountInput("0");
       setTaxInput("0");
+      setQuickAddFeedback(null);
     }
   }, [state.ok, state.invoiceNumber]);
 
@@ -92,9 +94,12 @@ export function BillingClient({
     }
   }
 
-  function addToCart(product: ProductRow) {
+  function addToCart(product: ProductRow): boolean {
     const maxStock = Number(product.stock_quantity ?? 0);
-    if (maxStock <= 0) return;
+    if (maxStock <= 0) {
+      setQuickAddFeedback(`${product.name} (${product.sku}) is out of stock.`);
+      return false;
+    }
 
     setCart((prev) => {
       const existing = prev.find((c) => c.product.id === product.id);
@@ -106,6 +111,8 @@ export function BillingClient({
       }
       return [...prev, { product, quantity: 1 }];
     });
+    setQuickAddFeedback(`Added ${product.name} (${product.sku}) to bill.`);
+    return true;
   }
 
   function updateQty(productId: string, nextQty: number) {
@@ -134,6 +141,48 @@ export function BillingClient({
     if (exactMatch && Number(exactMatch.stock_quantity ?? 0) > 0) {
       addToCart(exactMatch);
       setBarcodeQuery("");
+    }
+  }
+
+  function handleBarcodeKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const trimmed = barcodeQuery.trim().toLowerCase();
+    if (!trimmed) return;
+
+    const match =
+      products.find((p) => (p.barcode ?? "").toLowerCase() === trimmed) ??
+      products.find((p) => (p.barcode ?? "").toLowerCase().includes(trimmed));
+
+    if (!match) {
+      setQuickAddFeedback(`No product found for barcode "${barcodeQuery.trim()}".`);
+      return;
+    }
+
+    if (addToCart(match)) {
+      setBarcodeQuery("");
+    }
+  }
+
+  function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const trimmed = searchQuery.trim().toLowerCase();
+    if (!trimmed) return;
+
+    const exactSkuMatch = products.find((p) => p.sku.toLowerCase() === trimmed);
+    const candidate =
+      exactSkuMatch ??
+      filteredProducts.find((p) => Number(p.stock_quantity ?? 0) > 0) ??
+      filteredProducts[0];
+
+    if (!candidate) {
+      setQuickAddFeedback(`No active product found for "${searchQuery.trim()}".`);
+      return;
+    }
+
+    if (addToCart(candidate)) {
+      setSearchQuery("");
     }
   }
 
@@ -186,7 +235,7 @@ export function BillingClient({
                 Counter Item Lookup
               </h2>
               <p className="text-xs text-[#5C6662]">
-                Search items or scan an exact barcode to add to the current bill
+                Search SKU/name or scan barcode (Enter adds matching item immediately)
               </p>
             </div>
             <StatusBadge label="Live POS" tone="gold" />
@@ -199,7 +248,8 @@ export function BillingClient({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search item by name or SKU..."
+                onKeyDown={handleSearchKeyDown}
+                placeholder="SKU or name + Enter to add..."
                 className="w-full bg-transparent text-xs text-[#1C2120] placeholder:text-[#5C6662] focus:outline-none"
               />
             </label>
@@ -210,11 +260,18 @@ export function BillingClient({
                 type="text"
                 value={barcodeQuery}
                 onChange={(e) => handleBarcodeChange(e.target.value)}
-                placeholder="Exact barcode auto-adds..."
+                onKeyDown={handleBarcodeKeyDown}
+                placeholder="Barcode auto-adds or press Enter..."
                 className="w-full bg-transparent text-xs text-[#1C2120] placeholder:text-[#5C6662] focus:outline-none"
               />
             </label>
           </div>
+
+          {quickAddFeedback && (
+            <p className="text-[11px] font-medium text-[#5C6662]">
+              {quickAddFeedback}
+            </p>
+          )}
 
           <div className="max-h-96 overflow-y-auto divide-y divide-[#F3EFE6] rounded-xl border border-[#E5DFD3]">
             {filteredProducts.length === 0 ? (

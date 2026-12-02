@@ -287,10 +287,17 @@ export function OrdersClient({
                     {isOpen && (
                       <div className="border-t border-[#E5DFD3] bg-white px-4 py-3 text-xs">
                         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#FAF8F3] px-3 py-2 text-[11px] text-[#5C6662]">
-                          <span>
-                            <strong className="font-semibold text-[#1C2120]">Customer:</strong>{" "}
-                            {customerLabel}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span>
+                              <strong className="font-semibold text-[#1C2120]">Customer:</strong>{" "}
+                              {customerLabel}
+                            </span>
+                            <span>
+                              <strong className="font-semibold text-[#1C2120]">Store:</strong>{" "}
+                              {storeConfig.storeName}
+                              {storeConfig.phone ? ` (${storeConfig.phone})` : ""}
+                            </span>
+                          </div>
                           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                             <span>
                               <strong className="font-semibold text-[#1C2120]">Payment:</strong>{" "}
@@ -367,6 +374,13 @@ export function OrdersClient({
                             Total: Rs. {order.totalAmount.toFixed(2)}
                           </span>
                         </div>
+
+                        {storeConfig.receiptFooter && (
+                          <p className="mt-2.5 rounded-lg bg-[#FAF8F3] px-3 py-2 text-[11px] text-[#5C6662]">
+                            <strong className="font-semibold text-[#1C2120]">Receipt Note:</strong>{" "}
+                            {storeConfig.receiptFooter}
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>

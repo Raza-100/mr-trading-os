@@ -69,6 +69,7 @@ export async function createProductAction(
 
   revalidatePath("/inventory");
   revalidatePath("/stock-entry");
+  revalidatePath("/billing");
   revalidatePath("/");
   return { ok: true, message: `Added product "${name}" (${sku}).` };
 }
@@ -91,6 +92,7 @@ export async function updateProductAction(
   const sellingPrice = Number(formData.get("selling_price") ?? 0);
   const reorderLevel = Number(formData.get("reorder_level") ?? 5);
   const isPublishedOnline = formData.get("is_published_online") === "on";
+  const isActive = formData.get("is_active") === "on";
 
   if (!id || !name) {
     return { ok: false, message: "Product ID and name are required." };
@@ -119,6 +121,7 @@ export async function updateProductAction(
       selling_price: sellingPrice,
       reorder_level: reorderLevel,
       is_published_online: isPublishedOnline,
+      is_active: isActive,
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
@@ -129,6 +132,12 @@ export async function updateProductAction(
 
   revalidatePath("/inventory");
   revalidatePath("/stock-entry");
+  revalidatePath("/billing");
   revalidatePath("/");
-  return { ok: true, message: `Updated "${name}".` };
+  return {
+    ok: true,
+    message: isActive
+      ? `Updated "${name}".`
+      : `Archived "${name}" (marked inactive; historical records preserved).`,
+  };
 }
