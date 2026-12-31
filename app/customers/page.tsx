@@ -13,6 +13,7 @@ export default async function CustomersPage() {
     const { data, error } = await supabase
       .from("customers")
       .select("id, full_name, phone, email, delivery_address, created_at")
+      .is("archived_at", null)
       .order("created_at", { ascending: false })
       .limit(200);
 

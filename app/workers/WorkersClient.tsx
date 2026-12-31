@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useActionState, useMemo, useState } from "react";
-import { Search, Users, ShieldCheck, Check, X } from "lucide-react";
+import React, { useActionState, useState } from "react";
+import { Search, Users } from "lucide-react";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyStateBox } from "@/components/ui/EmptyStateBox";
@@ -10,6 +10,7 @@ import {
   updateWorkerAction,
   type WorkerActionState,
 } from "./actions";
+import { ConfirmDialog, type ConfirmTarget } from "./ConfirmDialog";
 
 export interface WorkerProfileRow {
   id: string;
@@ -18,7 +19,7 @@ export interface WorkerProfileRow {
   phone: string | null;
   is_active: boolean;
   assigned_task: string | null;
-  created_at: string;
+  offboarded_at: string | null;
 }
 
 export interface WorkerAccessRequestRow {
@@ -26,80 +27,73 @@ export interface WorkerAccessRequestRow {
   user_id: string;
   phone: string;
   full_name: string | null;
-  status: string;
-  requested_at: string;
+}
+
+export interface CustomerRow {
+  id: string;
+  full_name: string;
+  phone: string;
+  user_id: string | null;
+  archived_at: string | null;
 }
 
 const INITIAL_STATE: WorkerActionState = { ok: false, message: "" };
+const INPUT =
+  "mt-1 w-full rounded-xl border border-[#E5DFD3] bg-white px-3 py-2 text-xs text-[#1C2120]";
+const PRIMARY =
+  "rounded-xl bg-[#0B3B2E] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50";
+const DANGER =
+  "rounded-xl border border-red-300 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 disabled:opacity-50";
+const ROW = "rounded-xl border border-[#E5DFD3] bg-[#FAF8F3]/60 p-4 text-xs";
+
+/** Case-insensitive text match that also ignores spaces and +91 formatting in phones. */
+function matches(query: string, ...fields: (string | null)[]): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const digits = /^[\d\s+-]+$/.test(q) ? q.replace(/\D/g, "") : "";
+  return fields.some((field) => {
+    const value = (field ?? "").toLowerCase();
+    return value.includes(q) || (digits !== "" && value.replace(/\D/g, "").includes(digits));
+  });
+}
 
 function PendingRequestCard({
-  reqItem,
-  canApproveRequests,
+  request,
+  onDone,
 }: {
-  reqItem: WorkerAccessRequestRow;
-  canApproveRequests: boolean;
+  request: WorkerAccessRequestRow;
+  onDone: (message: string) => void;
 }) {
   const [state, formAction, isPending] = useActionState(
-    setWorkerRequestStatusAction,
+    async (prev: WorkerActionState, formData: FormData) => {
+      const result = await setWorkerRequestStatusAction(prev, formData);
+      if (result.ok) onDone(result.message);
+      return result;
+    },
     INITIAL_STATE
   );
+  const name = request.full_name || "Phone-verified worker";
 
   return (
     <div className="rounded-xl border border-amber-300/70 bg-amber-50/50 p-4 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <form action={formAction} className="flex flex-wrap items-center justify-between gap-3">
+        <input type="hidden" name="request_id" value={request.id} />
+        <input type="hidden" name="name" value={name} />
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-[#1C2120]">
-              {reqItem.full_name || "Phone-Verified Worker"}
-            </span>
-            <StatusBadge label="PENDING APPROVAL" tone="gold" />
-          </div>
-          <p className="mt-1 font-mono text-xs text-[#1C2120]">{reqItem.phone}</p>
+          <p className="text-sm font-semibold text-[#1C2120]">{name}</p>
+          <p className="font-mono text-[#1C2120]">{request.phone}</p>
         </div>
-
-        {canApproveRequests ? (
-          <div className="flex items-center gap-2">
-            <form action={formAction}>
-              <input type="hidden" name="request_id" value={reqItem.id} />
-              <input type="hidden" name="phone" value={reqItem.phone} />
-              <input type="hidden" name="decision" value="approved" />
-              <button
-                type="submit"
-                disabled={isPending}
-                className="inline-flex items-center gap-1 rounded-xl bg-[#0B3B2E] px-3 py-2 text-xs font-semibold text-white hover:bg-[#092F24] disabled:opacity-50"
-              >
-                <Check className="h-3.5 w-3.5" />
-                <span>{isPending ? "Saving..." : "Approve"}</span>
-              </button>
-            </form>
-
-            <form action={formAction}>
-              <input type="hidden" name="request_id" value={reqItem.id} />
-              <input type="hidden" name="phone" value={reqItem.phone} />
-              <input type="hidden" name="decision" value="rejected" />
-              <button
-                type="submit"
-                disabled={isPending}
-                className="inline-flex items-center gap-1 rounded-xl border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-              >
-                <X className="h-3.5 w-3.5" />
-                <span>Reject</span>
-              </button>
-            </form>
-          </div>
-        ) : (
-          <span className="text-[11px] font-medium text-[#5C6662]">
-            Owner approval required
-          </span>
-        )}
-      </div>
-
-      {state.message && (
-        <p
-          className={`mt-2.5 rounded-lg px-3 py-1.5 text-[11px] font-medium ${
-            state.ok ? "bg-emerald-100 text-emerald-900" : "bg-red-100 text-red-900"
-          }`}
-        >
+        <div className="flex gap-2">
+          <button type="submit" name="decision" value="approved" disabled={isPending} className={PRIMARY}>
+            Approve
+          </button>
+          <button type="submit" name="decision" value="rejected" disabled={isPending} className={DANGER}>
+            Reject
+          </button>
+        </div>
+      </form>
+      {state.message && !state.ok && (
+        <p role="alert" className="mt-2 rounded-lg bg-red-100 px-3 py-1.5 text-red-900">
           {state.message}
         </p>
       )}
@@ -107,252 +101,343 @@ function PendingRequestCard({
   );
 }
 
-function WorkerRowEditor({ worker }: { worker: WorkerProfileRow }) {
-  const [state, formAction, isPending] = useActionState(
-    updateWorkerAction,
-    INITIAL_STATE
-  );
+function WorkerRowEditor({
+  worker,
+  isSelf,
+  onRemove,
+}: {
+  worker: WorkerProfileRow;
+  isSelf: boolean;
+  onRemove: () => void;
+}) {
+  const [state, formAction, isPending] = useActionState(updateWorkerAction, INITIAL_STATE);
 
   return (
-    <form
-      action={formAction}
-      className="rounded-xl border border-[#E5DFD3] bg-[#FAF8F3]/60 p-4 text-xs"
-    >
+    <form action={formAction} className={ROW}>
       <input type="hidden" name="worker_id" value={worker.id} />
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DFD3] pb-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-[#1C2120]">
-              {worker.full_name}
-            </span>
-            <StatusBadge
-              label={worker.role.toUpperCase()}
-              tone={worker.role.toLowerCase() === "owner" ? "gold" : "neutral"}
-            />
-            <StatusBadge
-              label={worker.is_active ? "ACTIVE" : "INACTIVE"}
-              tone="neutral"
-            />
-          </div>
-          <p className="mt-0.5 font-mono text-[11px] text-[#5C6662]">
-            ID: {worker.id}
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-[#1C2120]">{worker.full_name}</span>
+          <StatusBadge label={worker.role.toUpperCase()} tone={worker.role === "owner" ? "gold" : "neutral"} />
+          <StatusBadge label={worker.is_active ? "ACTIVE" : "INACTIVE"} tone="neutral" />
         </div>
-
-        <button
-          type="submit"
-          disabled={isPending}
-          className="rounded-xl bg-[#0B3B2E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#092F24] disabled:opacity-50"
-        >
-          {isPending ? "Saving..." : "Save Changes"}
-        </button>
+        <div className="flex gap-2">
+          <button type="submit" disabled={isPending} className={PRIMARY}>
+            {isPending ? "Saving..." : "Save"}
+          </button>
+          {worker.role === "worker" && !isSelf && (
+            <button type="button" onClick={onRemove} disabled={isPending} className={DANGER}>
+              Remove
+            </button>
+          )}
+        </div>
       </div>
 
       {state.message && (
-        <div
-          className={`mt-3 rounded-lg border px-3 py-2 text-[11px] font-medium ${
-            state.ok
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-              : "border-red-200 bg-red-50 text-red-900"
+        <p
+          role="status"
+          className={`mt-3 rounded-lg px-3 py-2 ${
+            state.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-900"
           }`}
         >
           {state.message}
-        </div>
+        </p>
       )}
 
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <label className="block text-[11px] font-semibold text-[#1C2120]">
-            Role
-          </label>
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <label className="font-semibold text-[#1C2120]">
+          Phone
+          <input name="phone" type="tel" defaultValue={worker.phone ?? ""} className={INPUT} />
+        </label>
+        <label className="font-semibold text-[#1C2120]">
+          Assigned task
+          <input name="assigned_task" defaultValue={worker.assigned_task ?? ""} placeholder="e.g. Counter, Stock count" className={INPUT} />
+        </label>
+        <label className="font-semibold text-[#1C2120]">
+          Account status
           <select
-            name="role"
-            defaultValue={worker.role.toLowerCase()}
-            className="mt-1 w-full rounded-xl border border-[#E5DFD3] bg-white px-3 py-2 text-xs text-[#1C2120]"
-          >
-            {worker.role === "owner" && <option value="owner">owner</option>}
-            <option value="worker">worker</option>
-            <option value="customer">customer</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-semibold text-[#1C2120]">
-            Phone
-          </label>
-          <input
-            name="phone"
-            type="text"
-            defaultValue={worker.phone ?? ""}
-            placeholder="+91 98450..."
-            className="mt-1 w-full rounded-xl border border-[#E5DFD3] bg-white px-3 py-2 text-xs text-[#1C2120]"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-semibold text-[#1C2120]">
-            Assigned Task
-          </label>
-          <input
-            name="assigned_task"
-            type="text"
-            defaultValue={worker.assigned_task ?? ""}
-            placeholder="e.g. Counter POS, Stock Count"
-            className="mt-1 w-full rounded-xl border border-[#E5DFD3] bg-white px-3 py-2 text-xs text-[#1C2120]"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-semibold text-[#1C2120]">
-            Account Status
-          </label>
-          <select
+            key={String(worker.is_active)}
             name="is_active"
-            defaultValue={worker.is_active ? "true" : "false"}
-            className="mt-1 w-full rounded-xl border border-[#E5DFD3] bg-white px-3 py-2 text-xs text-[#1C2120]"
+            defaultValue={String(worker.is_active)}
+            className={INPUT}
           >
             <option value="true">Active</option>
             <option value="false">Inactive</option>
           </select>
-        </div>
+        </label>
       </div>
     </form>
   );
 }
 
-export function WorkersClient({
-  workers,
-  pendingRequests = [],
-  canApproveRequests = false,
+function PersonLine({
+  name,
+  detail,
+  action,
+  onClick,
 }: {
-  workers: WorkerProfileRow[];
-  pendingRequests?: WorkerAccessRequestRow[];
-  canApproveRequests?: boolean;
+  name: string;
+  detail: string;
+  action: "Remove" | "Restore";
+  onClick: () => void;
 }) {
+  return (
+    <div className={`${ROW} flex items-center justify-between gap-3`}>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold text-[#1C2120]">{name}</p>
+        <p className="font-mono text-[#5C6662]">{detail}</p>
+      </div>
+      <button type="button" onClick={onClick} className={action === "Remove" ? DANGER : PRIMARY}>
+        {action}
+      </button>
+    </div>
+  );
+}
+
+export function WorkersClient({
+  currentUserId,
+  staff,
+  pendingRequests,
+  customers,
+  archivedCustomers,
+  customerTotal,
+  countsUnavailable,
+}: {
+  currentUserId: string | null;
+  staff: WorkerProfileRow[];
+  pendingRequests: WorkerAccessRequestRow[];
+  customers: CustomerRow[];
+  archivedCustomers: CustomerRow[];
+  customerTotal: number;
+  countsUnavailable: boolean;
+}) {
+  const [tab, setTab] = useState<"workers" | "customers">("workers");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [target, setTarget] = useState<ConfirmTarget | null>(null);
+  const [notice, setNotice] = useState("");
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return workers.filter((w) => {
-      if (statusFilter === "ACTIVE" && !w.is_active) return false;
-      if (statusFilter === "INACTIVE" && w.is_active) return false;
-      if (!q) return true;
-      return (
-        w.full_name.toLowerCase().includes(q) ||
-        w.role.toLowerCase().includes(q) ||
-        (w.phone ?? "").toLowerCase().includes(q) ||
-        (w.assigned_task ?? "").toLowerCase().includes(q)
-      );
-    });
-  }, [workers, query, statusFilter]);
+  // Pending people are listed only in the approval panel; owners are not counted as workers.
+  const pendingIds = new Set(pendingRequests.map((r) => r.user_id));
+  const team = staff.filter((w) => !w.offboarded_at && !pendingIds.has(w.id));
+  const former = staff.filter((w) => w.offboarded_at);
+  const workers = team.filter((w) => w.role === "worker");
+  const approved = workers.filter((w) => w.is_active).length;
 
-  const activeCount = useMemo(
-    () => workers.filter((w) => w.is_active).length,
-    [workers]
+  const shownTeam = team.filter(
+    (w) =>
+      (statusFilter === "ALL" || w.is_active === (statusFilter === "ACTIVE")) &&
+      matches(query, w.full_name, w.phone, w.assigned_task, w.role)
   );
+  const shownCustomers = customers.filter((c) => matches(query, c.full_name, c.phone));
+  const count = (n: number) => (countsUnavailable ? "–" : String(n));
+
+  function ask(intent: ConfirmTarget["intent"], id: string, name: string, detail: string) {
+    setNotice("");
+    setTarget({ intent, id, name, detail });
+  }
+  function done(message: string) {
+    setTarget(null);
+    setNotice(message);
+  }
+  function switchTab(next: "workers" | "customers") {
+    setTab(next);
+    setQuery("");
+  }
+
+  const stats = [
+    ["Total workers", workers.length + pendingRequests.length],
+    ["Approved", approved],
+    ["Pending approval", pendingRequests.length],
+    ["Customers", customerTotal],
+  ] as const;
 
   return (
-    <div className="space-y-6">
-      {pendingRequests.length > 0 && (
-        <SurfaceCard className="space-y-3">
-          <div className="flex items-center justify-between border-b border-[#F3EFE6] pb-3">
-            <div>
-              <h2 className="text-base font-semibold text-[#1C2120]">
-                Pending Worker Authorization Requests
-              </h2>
-              <p className="text-xs text-[#5C6662]">
-                Workers who verified their phone via OTP and are waiting for owner approval
-              </p>
-            </div>
-            <StatusBadge label={`${pendingRequests.length} pending`} tone="gold" />
+    <div className="space-y-4">
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {stats.map(([label, value]) => (
+          <div key={label} className="rounded-xl border border-[#E5DFD3] bg-white p-3">
+            <dt className="text-[11px] text-[#5C6662]">{label}</dt>
+            <dd className="text-xl font-semibold text-[#1C2120]">{count(value)}</dd>
           </div>
+        ))}
+      </dl>
 
-          <div className="space-y-3">
-            {pendingRequests.map((reqItem) => (
-              <PendingRequestCard
-                key={reqItem.id}
-                reqItem={reqItem}
-                canApproveRequests={canApproveRequests}
-              />
-            ))}
-          </div>
-        </SurfaceCard>
+      <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#E5DFD3] bg-white p-1">
+        {(["workers", "customers"] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={tab === key}
+            onClick={() => switchTab(key)}
+            className={`rounded-lg px-3 py-2.5 text-sm font-semibold ${
+              tab === key ? "bg-[#0B3B2E] text-white" : "text-[#1C2120]"
+            }`}
+          >
+            {key === "workers"
+              ? `Workers (${count(workers.length + pendingRequests.length)})${
+                  pendingRequests.length ? ` · ${pendingRequests.length} pending` : ""
+                }`
+              : `Customers (${count(customerTotal)})`}
+          </button>
+        ))}
+      </div>
+
+      {notice && (
+        <p role="status" className="rounded-xl bg-emerald-100 px-4 py-3 text-xs font-medium text-emerald-900">
+          {notice}
+        </p>
       )}
 
-      <SurfaceCard className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F3EFE6] pb-3">
-          <div>
-            <h2 className="text-base font-semibold text-[#1C2120]">
-              Team & Staff Profiles
-            </h2>
-            <p className="text-xs text-[#5C6662]">
-              Manage roles, assigned tasks, phone numbers, and active status from{" "}
-              <code className="font-mono">public.profiles</code>
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <StatusBadge label={`${activeCount} active`} tone="gold" />
-            <StatusBadge label={`${workers.length} total`} tone="neutral" />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label className="flex items-center gap-2 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2 text-xs text-[#1C2120] sm:col-span-2">
-            <Search className="h-4 w-4 shrink-0 text-[#5C6662]" aria-hidden="true" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name, role, phone, or assigned task..."
-              className="w-full bg-transparent text-xs text-[#1C2120] placeholder:text-[#5C6662] focus:outline-none"
-            />
-          </label>
-
+      <div className="flex flex-wrap gap-3">
+        <label className="flex min-w-48 flex-1 items-center gap-2 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-2">
+          <Search className="h-4 w-4 text-[#5C6662]" aria-hidden="true" />
+          <input
+            type="search"
+            aria-label={`Search ${tab}`}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name or phone..."
+            className="w-full bg-transparent text-xs text-[#1C2120] focus:outline-none"
+          />
+        </label>
+        {tab === "workers" && (
           <select
+            aria-label="Filter team by status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter workers by status"
-            className="rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2 text-xs text-[#1C2120] focus:outline-none"
+            className="rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-2 text-xs text-[#1C2120]"
           >
-            <option value="ALL">All Statuses</option>
-            <option value="ACTIVE">Active Only</option>
-            <option value="INACTIVE">Inactive Only</option>
+            <option value="ALL">All statuses</option>
+            <option value="ACTIVE">Active only</option>
+            <option value="INACTIVE">Inactive only</option>
           </select>
-        </div>
-
-        <div className="flex items-start gap-2.5 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2.5 text-[11px] text-[#5C6662]">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0B3B2E]" />
-          <span>
-            Customers sign in via phone + OTP for immediate access; workers sign in via phone + OTP
-            and wait for owner approval above before entering store routes.
-          </span>
-        </div>
-
-        {filtered.length === 0 ? (
-          <EmptyStateBox
-            icon={Users}
-            title={
-              workers.length === 0
-                ? "No Worker Profiles Found"
-                : "No Matching Team Members"
-            }
-            description={
-              workers.length === 0
-                ? "Authenticated users with rows in public.profiles will appear here."
-                : "Try clearing or changing your search or status filter."
-            }
-            minHeightClass="min-h-40"
-          />
-        ) : (
-          <div className="space-y-3">
-            {filtered.map((worker) => (
-              <WorkerRowEditor key={worker.id} worker={worker} />
-            ))}
-          </div>
         )}
-      </SurfaceCard>
+      </div>
+
+      {tab === "workers" ? (
+        <>
+          {pendingRequests.length > 0 && (
+            <SurfaceCard className="space-y-3">
+              <h2 className="text-base font-semibold text-[#1C2120]">
+                Waiting for your approval ({pendingRequests.length})
+              </h2>
+              {pendingRequests.map((request) => (
+                <PendingRequestCard key={request.id} request={request} onDone={setNotice} />
+              ))}
+            </SurfaceCard>
+          )}
+
+          <SurfaceCard className="space-y-3">
+            <h2 className="text-base font-semibold text-[#1C2120]">Workers and owners</h2>
+            {shownTeam.length === 0 ? (
+              <EmptyStateBox
+                icon={Users}
+                title={team.length === 0 ? "No workers yet" : "No matching people"}
+                description={
+                  team.length === 0
+                    ? "Workers ask for access from the Worker tab on the login page."
+                    : "Clear the search or status filter."
+                }
+                minHeightClass="min-h-40"
+              />
+            ) : (
+              shownTeam.map((worker) => (
+                <WorkerRowEditor
+                  key={worker.id}
+                  worker={worker}
+                  isSelf={worker.id === currentUserId}
+                  onRemove={() =>
+                    ask("offboard_worker", worker.id, worker.full_name, `Worker · ${worker.phone ?? "no phone"}`)
+                  }
+                />
+              ))
+            )}
+          </SurfaceCard>
+
+          {former.length > 0 && (
+            <details className="rounded-xl border border-[#E5DFD3] bg-white p-4">
+              <summary className="cursor-pointer text-sm font-semibold">Former workers ({former.length})</summary>
+              <div className="mt-3 space-y-2">
+                {former
+                  .filter((w) => matches(query, w.full_name, w.phone))
+                  .map((w) => (
+                    <PersonLine
+                      key={w.id}
+                      name={w.full_name}
+                      detail={w.phone ?? "no phone"}
+                      action="Restore"
+                      onClick={() => ask("restore_worker", w.id, w.full_name, w.phone ?? "no phone")}
+                    />
+                  ))}
+              </div>
+            </details>
+          )}
+        </>
+      ) : (
+        <>
+          <SurfaceCard className="space-y-2">
+            <h2 className="text-base font-semibold text-[#1C2120]">Customers</h2>
+            {customerTotal > customers.length && (
+              <p className="text-xs text-[#5C6662]">
+                Showing {customers.length} of {customerTotal}. Search covers only these.
+              </p>
+            )}
+            {shownCustomers.length === 0 ? (
+              <EmptyStateBox
+                icon={Users}
+                title={customers.length === 0 ? "No customers yet" : "No matching customers"}
+                description={
+                  customers.length === 0
+                    ? "Customers appear after phone sign-in or when added on the Customers page."
+                    : "Clear the search."
+                }
+                minHeightClass="min-h-40"
+              />
+            ) : (
+              shownCustomers.map((c) => (
+                <PersonLine
+                  key={c.id}
+                  name={c.full_name}
+                  detail={`${c.phone}${c.user_id ? " · has app login" : ""}`}
+                  action="Remove"
+                  onClick={() => ask("remove_customer", c.id, c.full_name, `Customer · ${c.phone}`)}
+                />
+              ))
+            )}
+          </SurfaceCard>
+
+          {archivedCustomers.length > 0 && (
+            <details className="rounded-xl border border-[#E5DFD3] bg-white p-4">
+              <summary className="cursor-pointer text-sm font-semibold">
+                Archived customers ({archivedCustomers.length})
+              </summary>
+              <div className="mt-3 space-y-2">
+                {archivedCustomers
+                  .filter((c) => matches(query, c.full_name, c.phone))
+                  .map((c) => (
+                    <PersonLine
+                      key={c.id}
+                      name={c.full_name}
+                      detail={c.phone}
+                      action="Restore"
+                      onClick={() => ask("restore_customer", c.id, c.full_name, c.phone)}
+                    />
+                  ))}
+              </div>
+            </details>
+          )}
+        </>
+      )}
+
+      {target && (
+        <ConfirmDialog
+          key={`${target.intent}-${target.id}`}
+          target={target}
+          onClose={() => setTarget(null)}
+          onDone={done}
+        />
+      )}
     </div>
   );
 }
