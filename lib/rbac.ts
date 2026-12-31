@@ -1,4 +1,4 @@
-﻿export type AppRole = 'owner' | 'worker' | 'customer';
+export type AppRole = 'owner' | 'worker' | 'customer';
 
 export const STAFF_ROLES: AppRole[] = ['owner', 'worker'];
 export const OWNER_ROLES: AppRole[] = ['owner'];
@@ -15,7 +15,6 @@ export function getDefaultRouteForRole(role: AppRole | null | undefined): string
   switch (role) {
     case 'owner':
     case 'worker':
-      return '/';
     case 'customer':
       return '/';
     default:

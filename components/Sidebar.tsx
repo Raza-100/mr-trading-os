@@ -1,8 +1,8 @@
-﻿"use client";
+"use client";
 
 import React from "react";
 import Link from "next/link";
-import { X, ShieldCheck, LogIn, UserPlus } from "lucide-react";
+import { X, ShieldCheck, LogIn } from "lucide-react";
 import { NAV_ITEMS, type NavItem } from "./nav-items";
 import { SignOutButton } from "./auth/SignOutButton";
 import type { CurrentUserContext } from "@/lib/auth/session";
@@ -219,14 +219,6 @@ export function Sidebar({
                 >
                   <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Sign in</span>
-                </Link>
-                <Link
-                  href="/signup"
-                  onClick={onNavigate}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-white/10"
-                >
-                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Sign up</span>
                 </Link>
               </>
             )}

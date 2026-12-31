@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useActionState, useEffect, useMemo, useState } from "react";
+import React, { useActionState, useMemo, useState } from "react";
 import {
   Search,
   ScanBarcode,
@@ -53,7 +53,10 @@ export function BillingClient({
     INITIAL_STATE
   );
 
-  useEffect(() => {
+  // Reset during render when a new action result arrives (no effect needed).
+  const [handledState, setHandledState] = useState(state);
+  if (state !== handledState) {
+    setHandledState(state);
     if (state.ok) {
       setCart([]);
       setCustomerId("");
@@ -62,7 +65,7 @@ export function BillingClient({
       setTaxInput("0");
       setQuickAddFeedback(null);
     }
-  }, [state.ok, state.invoiceNumber]);
+  }
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

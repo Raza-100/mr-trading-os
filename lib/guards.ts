@@ -1,4 +1,4 @@
-﻿import { redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { getCurrentUserContext } from "./auth/session";
 import {
   getDefaultRouteForRole,
@@ -13,6 +13,10 @@ export async function requireAuthenticatedUser() {
 
   if (!ctx.isConfigured) {
     return ctx;
+  }
+
+  if (ctx.userId && !ctx.role && ctx.workerApprovalStatus) {
+    redirect("/pending-approval");
   }
 
   if (!ctx.userId || !ctx.profile || !ctx.role) {

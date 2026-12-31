@@ -1,0 +1,3 @@
+# The Auth hook is authenticated by its webhook signature, not a user JWT.
+[functions.send-sms]
+verify_jwt = false

@@ -1,25 +1,43 @@
 import { connection } from "next/server";
-import { requireStaffAccess } from "@/lib/guards";
+import { requireOwnerAccess } from "@/lib/guards";
 import { createClient } from "@/lib/supabase/server";
-import { WorkersClient, type WorkerProfileRow } from "./WorkersClient";
+import { isOwnerRole } from "@/lib/auth/session";
+import {
+  WorkersClient,
+  type WorkerAccessRequestRow,
+  type WorkerProfileRow,
+} from "./WorkersClient";
 
 export default async function WorkersPage() {
   await connection();
-  await requireStaffAccess();
+  const ctx = await requireOwnerAccess();
   const supabase = await createClient();
 
   let workers: WorkerProfileRow[] = [];
+  let pendingRequests: WorkerAccessRequestRow[] = [];
+
   if (supabase) {
-    const { data, error } = await supabase
-      .from("profiles")
-      .select(
-        "id, full_name, role, phone, is_active, assigned_task, created_at"
-      )
-      .order("created_at", { ascending: true })
-      .limit(100);
+    const [{ data, error }, { data: reqRows }] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select(
+          "id, full_name, role, phone, is_active, assigned_task, created_at"
+        )
+        .order("created_at", { ascending: true })
+        .limit(100),
+      supabase
+        .from("worker_access_requests")
+        .select("id, user_id, phone, full_name, status, requested_at")
+        .eq("status", "pending")
+        .order("requested_at", { ascending: false })
+        .limit(50),
+    ]);
 
     if (!error && data) {
       workers = data as WorkerProfileRow[];
+    }
+    if (reqRows) {
+      pendingRequests = reqRows as WorkerAccessRequestRow[];
     }
   }
 
@@ -30,11 +48,15 @@ export default async function WorkersPage() {
           Workers & Staff
         </h1>
         <p className="text-sm text-[#5C6662]">
-          View team profiles, update roles and assigned tasks, and manage active status in PostgreSQL.
+          Approve phone-verified worker requests, assign roles and tasks, and manage active staff in PostgreSQL.
         </p>
       </div>
 
-      <WorkersClient workers={workers} />
+      <WorkersClient
+        workers={workers}
+        pendingRequests={pendingRequests}
+        canApproveRequests={isOwnerRole(ctx.role)}
+      />
     </div>
   );
 }

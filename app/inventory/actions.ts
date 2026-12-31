@@ -13,7 +13,10 @@ export async function createProductAction(
   _prevState: InventoryActionState,
   formData: FormData
 ): Promise<InventoryActionState> {
-  await requireStaffAccess();
+  const ctx = await requireStaffAccess();
+  if (ctx.isConfigured && ctx.role !== "owner") {
+    return { ok: false, message: "Only the owner can add or change products." };
+  }
   const supabase = await createClient();
   if (!supabase) {
     return { ok: false, message: "Supabase is not configured in environment." };
@@ -78,7 +81,10 @@ export async function updateProductAction(
   _prevState: InventoryActionState,
   formData: FormData
 ): Promise<InventoryActionState> {
-  await requireStaffAccess();
+  const ctx = await requireStaffAccess();
+  if (ctx.isConfigured && ctx.role !== "owner") {
+    return { ok: false, message: "Only the owner can add or change products." };
+  }
   const supabase = await createClient();
   if (!supabase) {
     return { ok: false, message: "Supabase is not configured in environment." };

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useActionState, useEffect, useMemo, useState } from "react";
+import React, { useActionState, useMemo, useState } from "react";
 import { Boxes, Search, ScanBarcode, Plus, Pencil, X } from "lucide-react";
 import type { ProductRow } from "@/types/database";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
@@ -47,11 +47,14 @@ export function InventoryClient({
     INITIAL_STATE
   );
 
-  useEffect(() => {
+  // Reset during render when a new action result arrives (no effect needed).
+  const [handledState, setHandledState] = useState(updateState);
+  if (updateState !== handledState) {
+    setHandledState(updateState);
     if (updateState.ok) {
       setEditingProduct(null);
     }
-  }, [updateState.ok]);
+  }
 
   const categories = useMemo(() => {
     const set = new Set<string>();

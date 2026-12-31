@@ -1,9 +1,6 @@
-import { AuthForm } from "@/components/auth/AuthForm";
+import { redirect } from "next/navigation";
 
+// Public email signup is removed: owners are created in Supabase, everyone else uses phone OTP.
 export default function SignupPage() {
-  return (
-    <main className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 py-12">
-      <AuthForm mode="signup" />
-    </main>
-  );
+  redirect("/login");
 }

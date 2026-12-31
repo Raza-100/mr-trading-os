@@ -32,7 +32,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Billing / POS", href: "/billing", icon: ReceiptText, sectionGroup: "Operations", roles: STAFF },
   { label: "Orders", href: "/orders", icon: ShoppingBag, sectionGroup: "Operations", roles: ALL_ROLES },
   { label: "Customers", href: "/customers", icon: Users, sectionGroup: "Operations", roles: STAFF },
-  { label: "Suppliers", href: "/suppliers", icon: Truck, sectionGroup: "Operations", roles: STAFF },
+  { label: "Suppliers", href: "/suppliers", icon: Truck, sectionGroup: "Operations", roles: OWNER_ONLY },
   { label: "Analytics", href: "/analytics", icon: BarChart3, sectionGroup: "Insights & Admin", roles: OWNER_ONLY },
   { label: "Workers", href: "/workers", icon: UserCog, sectionGroup: "Insights & Admin", roles: OWNER_ONLY },
   { label: "Settings", href: "/settings", icon: Settings, sectionGroup: "Insights & Admin", roles: OWNER_ONLY },

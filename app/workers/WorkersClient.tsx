@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useActionState, useMemo, useState } from "react";
-import { Search, Users, ShieldCheck } from "lucide-react";
+import { Search, Users, ShieldCheck, Check, X } from "lucide-react";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyStateBox } from "@/components/ui/EmptyStateBox";
 import {
+  setWorkerRequestStatusAction,
   updateWorkerAction,
   type WorkerActionState,
 } from "./actions";
@@ -20,7 +21,91 @@ export interface WorkerProfileRow {
   created_at: string;
 }
 
+export interface WorkerAccessRequestRow {
+  id: string;
+  user_id: string;
+  phone: string;
+  full_name: string | null;
+  status: string;
+  requested_at: string;
+}
+
 const INITIAL_STATE: WorkerActionState = { ok: false, message: "" };
+
+function PendingRequestCard({
+  reqItem,
+  canApproveRequests,
+}: {
+  reqItem: WorkerAccessRequestRow;
+  canApproveRequests: boolean;
+}) {
+  const [state, formAction, isPending] = useActionState(
+    setWorkerRequestStatusAction,
+    INITIAL_STATE
+  );
+
+  return (
+    <div className="rounded-xl border border-amber-300/70 bg-amber-50/50 p-4 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold text-[#1C2120]">
+              {reqItem.full_name || "Phone-Verified Worker"}
+            </span>
+            <StatusBadge label="PENDING APPROVAL" tone="gold" />
+          </div>
+          <p className="mt-1 font-mono text-xs text-[#1C2120]">{reqItem.phone}</p>
+        </div>
+
+        {canApproveRequests ? (
+          <div className="flex items-center gap-2">
+            <form action={formAction}>
+              <input type="hidden" name="request_id" value={reqItem.id} />
+              <input type="hidden" name="phone" value={reqItem.phone} />
+              <input type="hidden" name="decision" value="approved" />
+              <button
+                type="submit"
+                disabled={isPending}
+                className="inline-flex items-center gap-1 rounded-xl bg-[#0B3B2E] px-3 py-2 text-xs font-semibold text-white hover:bg-[#092F24] disabled:opacity-50"
+              >
+                <Check className="h-3.5 w-3.5" />
+                <span>{isPending ? "Saving..." : "Approve"}</span>
+              </button>
+            </form>
+
+            <form action={formAction}>
+              <input type="hidden" name="request_id" value={reqItem.id} />
+              <input type="hidden" name="phone" value={reqItem.phone} />
+              <input type="hidden" name="decision" value="rejected" />
+              <button
+                type="submit"
+                disabled={isPending}
+                className="inline-flex items-center gap-1 rounded-xl border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Reject</span>
+              </button>
+            </form>
+          </div>
+        ) : (
+          <span className="text-[11px] font-medium text-[#5C6662]">
+            Owner approval required
+          </span>
+        )}
+      </div>
+
+      {state.message && (
+        <p
+          className={`mt-2.5 rounded-lg px-3 py-1.5 text-[11px] font-medium ${
+            state.ok ? "bg-emerald-100 text-emerald-900" : "bg-red-100 text-red-900"
+          }`}
+        >
+          {state.message}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function WorkerRowEditor({ worker }: { worker: WorkerProfileRow }) {
   const [state, formAction, isPending] = useActionState(
@@ -86,11 +171,9 @@ function WorkerRowEditor({ worker }: { worker: WorkerProfileRow }) {
             defaultValue={worker.role.toLowerCase()}
             className="mt-1 w-full rounded-xl border border-[#E5DFD3] bg-white px-3 py-2 text-xs text-[#1C2120]"
           >
-            <option value="owner">owner</option>
-            <option value="manager">manager</option>
-            <option value="cashier">cashier</option>
-            <option value="staff">staff</option>
+            {worker.role === "owner" && <option value="owner">owner</option>}
             <option value="worker">worker</option>
+            <option value="customer">customer</option>
           </select>
         </div>
 
@@ -138,7 +221,15 @@ function WorkerRowEditor({ worker }: { worker: WorkerProfileRow }) {
   );
 }
 
-export function WorkersClient({ workers }: { workers: WorkerProfileRow[] }) {
+export function WorkersClient({
+  workers,
+  pendingRequests = [],
+  canApproveRequests = false,
+}: {
+  workers: WorkerProfileRow[];
+  pendingRequests?: WorkerAccessRequestRow[];
+  canApproveRequests?: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
 
@@ -163,78 +254,105 @@ export function WorkersClient({ workers }: { workers: WorkerProfileRow[] }) {
   );
 
   return (
-    <SurfaceCard className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F3EFE6] pb-3">
-        <div>
-          <h2 className="text-base font-semibold text-[#1C2120]">
-            Team & Staff Profiles
-          </h2>
-          <p className="text-xs text-[#5C6662]">
-            Manage roles, assigned tasks, phone numbers, and active status from{" "}
-            <code className="font-mono">public.profiles</code>
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <StatusBadge label={`${activeCount} active`} tone="gold" />
-          <StatusBadge label={`${workers.length} total`} tone="neutral" />
-        </div>
-      </div>
+    <div className="space-y-6">
+      {pendingRequests.length > 0 && (
+        <SurfaceCard className="space-y-3">
+          <div className="flex items-center justify-between border-b border-[#F3EFE6] pb-3">
+            <div>
+              <h2 className="text-base font-semibold text-[#1C2120]">
+                Pending Worker Authorization Requests
+              </h2>
+              <p className="text-xs text-[#5C6662]">
+                Workers who verified their phone via OTP and are waiting for owner approval
+              </p>
+            </div>
+            <StatusBadge label={`${pendingRequests.length} pending`} tone="gold" />
+          </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label className="flex items-center gap-2 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2 text-xs text-[#1C2120] sm:col-span-2">
-          <Search className="h-4 w-4 shrink-0 text-[#5C6662]" aria-hidden="true" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, role, phone, or assigned task..."
-            className="w-full bg-transparent text-xs text-[#1C2120] placeholder:text-[#5C6662] focus:outline-none"
-          />
-        </label>
-
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          aria-label="Filter workers by status"
-          className="rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2 text-xs text-[#1C2120] focus:outline-none"
-        >
-          <option value="ALL">All Statuses</option>
-          <option value="ACTIVE">Active Only</option>
-          <option value="INACTIVE">Inactive Only</option>
-        </select>
-      </div>
-
-      <div className="flex items-start gap-2.5 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2.5 text-[11px] text-[#5C6662]">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0B3B2E]" />
-        <span>
-          New team members sign in via Supabase Auth (<code className="font-mono">/signup</code>{" "}
-          or <code className="font-mono">/login</code>) to create their auth user and profile
-          row, then you can assign roles, tasks, and active status right here.
-        </span>
-      </div>
-
-      {filtered.length === 0 ? (
-        <EmptyStateBox
-          icon={Users}
-          title={
-            workers.length === 0
-              ? "No Worker Profiles Found"
-              : "No Matching Team Members"
-          }
-          description={
-            workers.length === 0
-              ? "Authenticated users with rows in public.profiles will appear here."
-              : "Try clearing or changing your search or status filter."
-          }
-          minHeightClass="min-h-40"
-        />
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((worker) => (
-            <WorkerRowEditor key={worker.id} worker={worker} />
-          ))}
-        </div>
+          <div className="space-y-3">
+            {pendingRequests.map((reqItem) => (
+              <PendingRequestCard
+                key={reqItem.id}
+                reqItem={reqItem}
+                canApproveRequests={canApproveRequests}
+              />
+            ))}
+          </div>
+        </SurfaceCard>
       )}
-    </SurfaceCard>
+
+      <SurfaceCard className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F3EFE6] pb-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#1C2120]">
+              Team & Staff Profiles
+            </h2>
+            <p className="text-xs text-[#5C6662]">
+              Manage roles, assigned tasks, phone numbers, and active status from{" "}
+              <code className="font-mono">public.profiles</code>
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <StatusBadge label={`${activeCount} active`} tone="gold" />
+            <StatusBadge label={`${workers.length} total`} tone="neutral" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="flex items-center gap-2 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2 text-xs text-[#1C2120] sm:col-span-2">
+            <Search className="h-4 w-4 shrink-0 text-[#5C6662]" aria-hidden="true" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name, role, phone, or assigned task..."
+              className="w-full bg-transparent text-xs text-[#1C2120] placeholder:text-[#5C6662] focus:outline-none"
+            />
+          </label>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter workers by status"
+            className="rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2 text-xs text-[#1C2120] focus:outline-none"
+          >
+            <option value="ALL">All Statuses</option>
+            <option value="ACTIVE">Active Only</option>
+            <option value="INACTIVE">Inactive Only</option>
+          </select>
+        </div>
+
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3.5 py-2.5 text-[11px] text-[#5C6662]">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0B3B2E]" />
+          <span>
+            Customers sign in via phone + OTP for immediate access; workers sign in via phone + OTP
+            and wait for owner approval above before entering store routes.
+          </span>
+        </div>
+
+        {filtered.length === 0 ? (
+          <EmptyStateBox
+            icon={Users}
+            title={
+              workers.length === 0
+                ? "No Worker Profiles Found"
+                : "No Matching Team Members"
+            }
+            description={
+              workers.length === 0
+                ? "Authenticated users with rows in public.profiles will appear here."
+                : "Try clearing or changing your search or status filter."
+            }
+            minHeightClass="min-h-40"
+          />
+        ) : (
+          <div className="space-y-3">
+            {filtered.map((worker) => (
+              <WorkerRowEditor key={worker.id} worker={worker} />
+            ))}
+          </div>
+        )}
+      </SurfaceCard>
+    </div>
   );
 }

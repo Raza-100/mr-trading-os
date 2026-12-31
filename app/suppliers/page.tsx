@@ -1,11 +1,11 @@
 import { connection } from "next/server";
-import { requireStaffAccess } from "@/lib/guards";
+import { requireOwnerAccess } from "@/lib/guards";
 import { createClient } from "@/lib/supabase/server";
 import { SuppliersClient, type SupplierRecord } from "./SuppliersClient";
 
 export default async function SuppliersPage() {
   await connection();
-  await requireStaffAccess();
+  await requireOwnerAccess();
   const supabase = await createClient();
 
   let suppliers: SupplierRecord[] = [];

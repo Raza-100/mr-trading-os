@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { requireStaffAccess } from "@/lib/guards";
+import { requireAuthenticatedUser } from "@/lib/guards";
 import { createClient } from "@/lib/supabase/server";
 import {
   OrdersClient,
@@ -51,26 +51,45 @@ const DEFAULT_STORE_CONFIG: OrdersStoreConfig = {
 
 export default async function OrdersPage() {
   await connection();
-  await requireStaffAccess();
+  const ctx = await requireAuthenticatedUser();
   const supabase = await createClient();
 
   let orders: SaleOrderView[] = [];
   let storeConfig: OrdersStoreConfig = DEFAULT_STORE_CONFIG;
+  const isCustomer = ctx.role === "customer";
 
   if (supabase) {
+    const settingsPromise = supabase
+      .from("store_settings")
+      .select("store_name, phone, receipt_footer, whatsapp_invoices_enabled")
+      .eq("id", 1)
+      .maybeSingle();
+
+    let customerIdForUser: string | null = null;
+    if (isCustomer && ctx.userId) {
+      const { data: custRow } = await supabase
+        .from("customers")
+        .select("id")
+        .eq("user_id", ctx.userId)
+        .maybeSingle<{ id: string }>();
+      customerIdForUser = custRow?.id ?? null;
+    }
+
+    const salesQuery = supabase
+      .from("sales")
+      .select(
+        "id, invoice_number, customer_id, customer_name, payment_method, subtotal, discount_amount, tax_amount, total_amount, sold_at"
+      )
+      .order("sold_at", { ascending: false })
+      .limit(100);
+
     const [settingsRes, salesRes] = await Promise.all([
-      supabase
-        .from("store_settings")
-        .select("store_name, phone, receipt_footer, whatsapp_invoices_enabled")
-        .eq("id", 1)
-        .maybeSingle(),
-      supabase
-        .from("sales")
-        .select(
-          "id, invoice_number, customer_id, customer_name, payment_method, subtotal, discount_amount, tax_amount, total_amount, sold_at"
-        )
-        .order("sold_at", { ascending: false })
-        .limit(100),
+      settingsPromise,
+      isCustomer
+        ? customerIdForUser
+          ? salesQuery.eq("customer_id", customerIdForUser)
+          : Promise.resolve({ data: [], error: null })
+        : salesQuery,
     ]);
 
     if (!settingsRes.error && settingsRes.data) {
@@ -108,25 +127,48 @@ export default async function OrdersPage() {
       }
 
       const saleIds = typedSales.map((s) => s.id);
-      const { data: itemRows } = await supabase
-        .from("sale_items")
-        .select("id, sale_id, product_id, quantity, unit_price, line_total")
-        .in("sale_id", saleIds);
-
-      const typedItems = (itemRows ?? []) as RawSaleItemRow[];
-      const productIds = Array.from(
-        new Set(typedItems.map((i) => i.product_id).filter(Boolean))
-      );
-
+      // Customers cannot read sale_items or products directly (cost columns).
+      let typedItems: RawSaleItemRow[] = [];
       const productMap = new Map<string, RawProductLookup>();
-      if (productIds.length > 0) {
-        const { data: productRows } = await supabase
-          .from("products")
-          .select("id, name, sku, unit")
-          .in("id", productIds);
 
-        for (const p of (productRows ?? []) as RawProductLookup[]) {
-          productMap.set(p.id, p);
+      if (isCustomer) {
+        const { data: rows } = await supabase.rpc("get_my_bill_items", {
+          p_sale_ids: saleIds,
+        });
+        const billRows = (rows ?? []) as (RawSaleItemRow & {
+          product_name: string;
+          sku: string;
+          unit: string;
+        })[];
+        typedItems = billRows;
+        for (const r of billRows) {
+          productMap.set(r.product_id, {
+            id: r.product_id,
+            name: r.product_name,
+            sku: r.sku,
+            unit: r.unit,
+          });
+        }
+      } else {
+        const { data: itemRows } = await supabase
+          .from("sale_items")
+          .select("id, sale_id, product_id, quantity, unit_price, line_total")
+          .in("sale_id", saleIds);
+
+        typedItems = (itemRows ?? []) as RawSaleItemRow[];
+        const productIds = Array.from(
+          new Set(typedItems.map((i) => i.product_id).filter(Boolean))
+        );
+
+        if (productIds.length > 0) {
+          const { data: productRows } = await supabase
+            .from("products")
+            .select("id, name, sku, unit")
+            .in("id", productIds);
+
+          for (const p of (productRows ?? []) as RawProductLookup[]) {
+            productMap.set(p.id, p);
+          }
         }
       }
 
@@ -174,10 +216,12 @@ export default async function OrdersPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight text-[#1C2120]">
-          Orders & Invoices
+          {isCustomer ? "My Bills" : "Orders & Invoices"}
         </h1>
         <p className="text-sm text-[#5C6662]">
-          Completed counter bills, customer links, payment modes, and line-item breakdowns from PostgreSQL.
+          {isCustomer
+            ? "All bills and itemized receipts recorded under your customer account."
+            : "Completed counter bills, customer links, payment modes, and line-item breakdowns from PostgreSQL."}
         </p>
       </div>
 

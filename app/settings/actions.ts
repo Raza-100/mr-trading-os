@@ -13,7 +13,10 @@ export async function saveStoreSettingsAction(
   _prevState: SettingsActionState,
   formData: FormData
 ): Promise<SettingsActionState> {
-  await requireStaffAccess();
+  const ctx = await requireStaffAccess();
+  if (ctx.isConfigured && ctx.role !== "owner") {
+    return { ok: false, message: "Only the owner can change store settings." };
+  }
   const supabase = await createClient();
   if (!supabase) {
     return { ok: false, message: "Supabase is not configured in environment." };

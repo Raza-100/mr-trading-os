@@ -13,7 +13,10 @@ export async function createSupplierAction(
   _prevState: SupplierActionState,
   formData: FormData
 ): Promise<SupplierActionState> {
-  await requireStaffAccess();
+  const ctx = await requireStaffAccess();
+  if (ctx.isConfigured && ctx.role !== "owner") {
+    return { ok: false, message: "Only the owner can manage suppliers." };
+  }
   const supabase = await createClient();
   if (!supabase) {
     return { ok: false, message: "Supabase is not configured in environment." };

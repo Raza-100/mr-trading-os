@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { requireStaffAccess } from "@/lib/guards";
+import { requireOwnerAccess } from "@/lib/guards";
 import { createClient } from "@/lib/supabase/server";
 import { AnalyticsView, type AnalyticsSnapshot } from "./AnalyticsView";
 
@@ -27,7 +27,7 @@ interface ProductMetaRow {
 
 export default async function AnalyticsPage() {
   await connection();
-  await requireStaffAccess();
+  await requireOwnerAccess();
   const supabase = await createClient();
 
   const snapshot: AnalyticsSnapshot = {

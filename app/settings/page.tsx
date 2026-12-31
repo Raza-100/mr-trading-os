@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { requireStaffAccess } from "@/lib/guards";
+import { requireOwnerAccess } from "@/lib/guards";
 import { createClient } from "@/lib/supabase/server";
 import { SettingsClient, type StoreSettingsView } from "./SettingsClient";
 
@@ -16,7 +16,7 @@ const DEFAULT_SETTINGS: StoreSettingsView = {
 
 export default async function SettingsPage() {
   await connection();
-  await requireStaffAccess();
+  await requireOwnerAccess();
   const supabase = await createClient();
 
   let settings: StoreSettingsView = DEFAULT_SETTINGS;

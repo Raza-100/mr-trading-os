@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MR Trading Co. OS
 
-## Getting Started
+Next.js 16 + Supabase. Owner signs in with email (`/login/owner`); customers and workers use +91 phone OTP (`/login`).
 
-First, run the development server:
+## Environment checklist
+- `.env.local` and host settings: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (see `.env.example`). Set them before building.
+- No service-role key or SMS secret belongs in the web app.
+- Edge Function secrets only: `SEND_SMS_HOOK_SECRET`, `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID`, optional `MSG91_OTP_VARIABLE`.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## SQL run order (SQL Editor; take a backup first)
+1. `0001_mr_trading_schema.sql` and `0002_auth_profiles_trigger.sql`: only if never run. 0001 is not re-runnable.
+2. `0003_worker_access_requests.sql`
+3. `0004_security_hardening.sql`
+4. `bootstrap_owner.sql`, then check both result lists.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Deploy the new app code right after step 3: the old code and new policies do not match.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Pre-launch hardening
+- Auth > Providers > Email: turn off "Allow new users to sign up" only if phone signups still work afterwards (that switch can be project-wide). The database blocks owner self-promotion either way.
+- Keep "Confirm email" and "Confirm phone" on. Use a strong owner password and enable MFA on your Supabase account.
+- Auth > Rate limits: keep low SMS limits, and add CAPTCHA before launch to stop SMS-bombing costs (needs client token support).
+- Run Database > Advisors and fix anything reported.
+- Test as anonymous, customer, pending worker, approved worker and owner.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Phone login (when you are ready to pay for SMS)
+1. Free testing: Auth > Providers > Phone, add test numbers with fixed OTPs. Remove them before launch.
+2. India needs TRAI DLT registration: entity, sender header and OTP template, linked in MSG91.
+3. `supabase functions deploy send-sms`
+4. Auth > Hooks > Send SMS: choose the function URL, generate the `v1,whsec_...` secret, then `supabase secrets set SEND_SMS_HOOK_SECRET=... MSG91_AUTH_KEY=... MSG91_TEMPLATE_ID=...`
+5. Enable the Phone provider. Until then `/login` shows that phone login is off.
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Checks
+`rm -rf .next && npx tsc --noEmit && npm run lint && npm run build`

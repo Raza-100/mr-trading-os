@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React from "react";
 import Link from "next/link";
@@ -20,6 +20,7 @@ export function Header({
 }: HeaderProps) {
   const isSignedIn = Boolean(userContext.userId && userContext.profile);
   const roleLabel = userContext.role ? userContext.role.toUpperCase() : "GUEST";
+  const isCustomer = userContext.role === "customer";
   const accountLabel =
     userContext.profile?.full_name?.trim() ||
     userContext.email ||
@@ -56,15 +57,17 @@ export function Header({
           </div>
         </div>
 
-        <div
-          title="Quick command & barcode search arrives in future milestones"
-          className="hidden items-center justify-between gap-4 rounded-full border border-[#E5DFD3] bg-white px-3.5 py-1.5 text-xs text-[#5C6662] shadow-2xs xl:flex xl:w-64"
-        >
-          <span className="truncate">Command & SKU lookup</span>
-          <span className="inline-flex items-center gap-0.5 rounded-md border border-[#E5DFD3] bg-[#FAF8F3] px-1.5 py-0.5 font-mono text-[10px] text-[#1C2120]">
-            <Command className="h-2.5 w-2.5" aria-hidden="true" />K
-          </span>
-        </div>
+        {!isCustomer && (
+          <div
+            title="Quick command & barcode search arrives in future milestones"
+            className="hidden items-center justify-between gap-4 rounded-full border border-[#E5DFD3] bg-white px-3.5 py-1.5 text-xs text-[#5C6662] shadow-2xs xl:flex xl:w-64"
+          >
+            <span className="truncate">Command & SKU lookup</span>
+            <span className="inline-flex items-center gap-0.5 rounded-md border border-[#E5DFD3] bg-[#FAF8F3] px-1.5 py-0.5 font-mono text-[10px] text-[#1C2120]">
+              <Command className="h-2.5 w-2.5" aria-hidden="true" />K
+            </span>
+          </div>
+        )}
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
           <StatusBadge

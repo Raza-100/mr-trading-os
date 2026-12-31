@@ -46,11 +46,14 @@ export function CustomersClient({
     }
   }, [createState.ok]);
 
-  useEffect(() => {
+  // Reset during render when a new action result arrives (no effect needed).
+  const [handledState, setHandledState] = useState(updateState);
+  if (updateState !== handledState) {
+    setHandledState(updateState);
     if (updateState.ok) {
       setEditingCustomer(null);
     }
-  }, [updateState.ok]);
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
