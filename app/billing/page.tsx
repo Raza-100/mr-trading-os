@@ -22,6 +22,7 @@ export default async function BillingPage() {
       supabase
         .from("customers")
         .select("id, full_name, phone")
+        .is("archived_at", null)
         .order("full_name", { ascending: true })
         .limit(200),
     ]);

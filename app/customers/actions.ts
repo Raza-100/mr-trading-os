@@ -39,6 +39,12 @@ export async function createCustomerAction(
   });
 
   if (error) {
+    if (error.code === "23505") {
+      return {
+        ok: false,
+        message: "This phone number is already saved. If you removed this customer, restore them from Workers > Customers.",
+      };
+    }
     return { ok: false, message: error.message };
   }
 
@@ -71,7 +77,7 @@ export async function updateCustomerAction(
     return { ok: false, message: "Customer ID, full name, and phone are required." };
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("customers")
     .update({
       full_name: fullName,
@@ -80,10 +86,14 @@ export async function updateCustomerAction(
       delivery_address: deliveryAddress || null,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
 
   if (error) {
     return { ok: false, message: error.message };
+  }
+  if (!data?.length) {
+    return { ok: false, message: "Nothing was changed. Refresh the page and try again." };
   }
 
   revalidatePath("/customers");
