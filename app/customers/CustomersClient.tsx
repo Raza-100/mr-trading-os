@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import Form from "next/form";
+import React, { useActionState, useEffect, useRef, useState } from "react";
 import { Search, UserPlus, Users, Pencil, X } from "lucide-react";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -24,10 +25,13 @@ const INITIAL_STATE: CustomerActionState = { ok: false, message: "" };
 
 export function CustomersClient({
   customers,
+  total,
+  query,
 }: {
   customers: CustomerRecord[];
+  total: number;
+  query: string;
 }) {
-  const [query, setQuery] = useState("");
   const [editingCustomer, setEditingCustomer] = useState<CustomerRecord | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -54,18 +58,6 @@ export function CustomersClient({
       setEditingCustomer(null);
     }
   }
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return customers;
-    return customers.filter(
-      (c) =>
-        c.full_name.toLowerCase().includes(q) ||
-        c.phone.toLowerCase().includes(q) ||
-        (c.email ?? "").toLowerCase().includes(q) ||
-        (c.delivery_address ?? "").toLowerCase().includes(q)
-    );
-  }, [customers, query]);
 
   const activeBanner = updateState.message ? updateState : createState;
 
@@ -296,27 +288,29 @@ export function CustomersClient({
               <h2 className="text-base font-semibold text-[#1C2120]">
                 Customer Directory
               </h2>
-              <StatusBadge label={`${filtered.length}`} tone="neutral" />
+              <StatusBadge label={`${total}`} tone="neutral" />
             </div>
 
-            <label className="flex w-full items-center gap-2 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3 py-1.5 text-xs sm:w-64">
+            <Form key={query} action="/customers" className="flex w-full items-center gap-2 rounded-xl border border-[#E5DFD3] bg-[#FAF8F3] px-3 py-1.5 text-xs sm:w-72">
               <Search className="h-3.5 w-3.5 text-[#5C6662]" />
               <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                type="search"
+                name="q"
+                aria-label="Search customers"
+                defaultValue={query}
                 placeholder="Search name, phone, address..."
                 className="w-full bg-transparent text-xs text-[#1C2120] placeholder:text-[#5C6662] focus:outline-none"
               />
-            </label>
+              <button type="submit" className="font-semibold text-[#0B3B2E]">Search</button>
+            </Form>
           </div>
 
-          {filtered.length === 0 ? (
+          {customers.length === 0 ? (
             <EmptyStateBox
               icon={Users}
-              title={customers.length === 0 ? "No Customers Yet" : "No Matching Customers"}
+              title={!query ? "No Customers Yet" : "No Matching Customers"}
               description={
-                customers.length === 0
+                !query
                   ? "Add your first customer on the left to build your repeat buyer directory."
                   : "Try a different search term for name, phone, or address."
               }
@@ -334,7 +328,7 @@ export function CustomersClient({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F3EFE6]">
-                  {filtered.map((c) => (
+                  {customers.map((c) => (
                     <tr key={c.id} className="hover:bg-[#FAF8F3]/70">
                       <td className="px-3 py-2.5">
                         <p className="font-semibold text-[#1C2120]">{c.full_name}</p>

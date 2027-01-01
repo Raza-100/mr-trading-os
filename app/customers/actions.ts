@@ -42,7 +42,7 @@ export async function createCustomerAction(
     if (error.code === "23505") {
       return {
         ok: false,
-        message: "This phone number is already saved. If you removed this customer, restore them from Workers > Customers.",
+        message: "This phone number is already saved. If you removed this customer, restore them from Workers > Customers > Show archived.",
       };
     }
     return { ok: false, message: error.message };

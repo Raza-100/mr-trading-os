@@ -1,25 +1,27 @@
 import { connection } from "next/server";
 import { requireStaffAccess } from "@/lib/guards";
 import { createClient } from "@/lib/supabase/server";
+import { Pager } from "@/components/ui/Pager";
+import { fetchPeople, firstParam, pageParam, type PeoplePage } from "@/lib/people";
 import { CustomersClient, type CustomerRecord } from "./CustomersClient";
 
-export default async function CustomersPage() {
+export default async function CustomersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await connection();
   await requireStaffAccess();
+  const params = await searchParams;
+  const query = firstParam(params.q).slice(0, 80);
   const supabase = await createClient();
 
-  let customers: CustomerRecord[] = [];
+  let result: PeoplePage<CustomerRecord> = { rows: [], total: 0, page: 1, error: null };
   if (supabase) {
-    const { data, error } = await supabase
-      .from("customers")
-      .select("id, full_name, phone, email, delivery_address, created_at")
-      .is("archived_at", null)
-      .order("created_at", { ascending: false })
-      .limit(200);
-
-    if (!error && data) {
-      customers = data as CustomerRecord[];
-    }
+    result = await fetchPeople<CustomerRecord>(supabase, "customers", {
+      query,
+      page: pageParam(params.page),
+    });
   }
 
   return (
@@ -33,7 +35,14 @@ export default async function CustomersPage() {
         </p>
       </div>
 
-      <CustomersClient customers={customers} />
+      {result.error && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900">
+          Customers could not be loaded: {result.error}
+        </p>
+      )}
+
+      <CustomersClient customers={result.rows} total={result.total} query={query} />
+      <Pager path="/customers" params={{ q: query }} page={result.page} total={result.total} />
     </div>
   );
 }

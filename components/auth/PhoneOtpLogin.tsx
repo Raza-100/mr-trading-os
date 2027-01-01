@@ -14,6 +14,9 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnvConfig } from "@/lib/supabase/config";
+import { getCaptchaConfig } from "@/lib/captcha";
+import { authorizeOtpAction } from "@/app/login/actions";
+import { CaptchaWidget } from "./CaptchaWidget";
 
 type PortalTab = "customer" | "worker";
 
@@ -33,6 +36,7 @@ function friendlyError(message: string): string {
   if (/unsupported phone provider|phone.*(disabled|not enabled)/i.test(message)) return PHONE_OFF_MESSAGE;
   if (/expired|invalid.*(otp|token)/i.test(message)) return "Wrong or old code. Check the SMS or tap Resend.";
   if (/rate limit|only request this after|too many/i.test(message)) return "Please wait a minute, then try again.";
+  if (/not authorized|captcha/i.test(message)) return "Security check failed. Please try again.";
   return message;
 }
 
@@ -49,6 +53,9 @@ export function PhoneOtpLogin() {
   const [phoneEnabled, setPhoneEnabled] = useState(true);
   const [cooldown, setCooldown] = useState(0);
   const fullPhone = `+91${phone}`;
+  const captcha = getCaptchaConfig();
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaRound, setCaptchaRound] = useState(0);
 
   // Free, public endpoint of your own project that reports which providers are on.
   useEffect(() => {
@@ -100,6 +107,15 @@ export function PhoneOtpLogin() {
 
     setLoading(true);
     try {
+      const allowed = await authorizeOtpAction(fullPhone, captchaToken);
+      // Tokens are single-use: always fetch a new one for the next attempt.
+      setCaptchaToken("");
+      setCaptchaRound((n) => n + 1);
+      if (!allowed.ok) {
+        setErrorMsg(allowed.message);
+        return;
+      }
+
       const { error } = await supabase.auth.signInWithOtp({
         phone: fullPhone,
         options: {
@@ -300,9 +316,18 @@ export function PhoneOtpLogin() {
           </div>
         </div>
 
+        {captcha?.siteKey && (
+          <CaptchaWidget
+            key={captchaRound}
+            provider={captcha.provider}
+            siteKey={captcha.siteKey}
+            onToken={setCaptchaToken}
+          />
+        )}
+
         <button
           type="submit"
-          disabled={loading || !phoneEnabled || cooldown > 0}
+          disabled={loading || !phoneEnabled || cooldown > 0 || Boolean(captcha?.siteKey && !captchaToken)}
           className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-800 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-zinc-700 disabled:opacity-60"
         >
           <span>{loading

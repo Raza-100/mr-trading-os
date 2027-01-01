@@ -1,7 +1,11 @@
 "use client";
 
 import React, { useActionState, useState } from "react";
+import Form from "next/form";
+import Link from "next/link";
 import { Search, Users } from "lucide-react";
+import { Pager } from "@/components/ui/Pager";
+import type { PeoplePage } from "@/lib/people";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { EmptyStateBox } from "@/components/ui/EmptyStateBox";
@@ -45,17 +49,6 @@ const PRIMARY =
 const DANGER =
   "rounded-xl border border-red-300 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 disabled:opacity-50";
 const ROW = "rounded-xl border border-[#E5DFD3] bg-[#FAF8F3]/60 p-4 text-xs";
-
-/** Case-insensitive text match that also ignores spaces and +91 formatting in phones. */
-function matches(query: string, ...fields: (string | null)[]): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const digits = /^[\d\s+-]+$/.test(q) ? q.replace(/\D/g, "") : "";
-  return fields.some((field) => {
-    const value = (field ?? "").toLowerCase();
-    return value.includes(q) || (digits !== "" && value.replace(/\D/g, "").includes(digits));
-  });
-}
 
 function PendingRequestCard({
   request,
@@ -196,41 +189,29 @@ function PersonLine({
 
 export function WorkersClient({
   currentUserId,
-  staff,
-  pendingRequests,
-  customers,
-  archivedCustomers,
-  customerTotal,
+  tab,
+  removed,
+  query,
+  status,
+  main,
+  pending,
+  counts,
   countsUnavailable,
 }: {
   currentUserId: string | null;
-  staff: WorkerProfileRow[];
-  pendingRequests: WorkerAccessRequestRow[];
-  customers: CustomerRow[];
-  archivedCustomers: CustomerRow[];
-  customerTotal: number;
+  tab: "workers" | "customers";
+  removed: boolean;
+  query: string;
+  status: string;
+  main: PeoplePage<WorkerProfileRow | CustomerRow>;
+  pending: PeoplePage<WorkerAccessRequestRow>;
+  counts: { workers: number; approved: number; customers: number };
   countsUnavailable: boolean;
 }) {
-  const [tab, setTab] = useState<"workers" | "customers">("workers");
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
   const [target, setTarget] = useState<ConfirmTarget | null>(null);
   const [notice, setNotice] = useState("");
-
-  // Pending people are listed only in the approval panel; owners are not counted as workers.
-  const pendingIds = new Set(pendingRequests.map((r) => r.user_id));
-  const team = staff.filter((w) => !w.offboarded_at && !pendingIds.has(w.id));
-  const former = staff.filter((w) => w.offboarded_at);
-  const workers = team.filter((w) => w.role === "worker");
-  const approved = workers.filter((w) => w.is_active).length;
-
-  const shownTeam = team.filter(
-    (w) =>
-      (statusFilter === "ALL" || w.is_active === (statusFilter === "ACTIVE")) &&
-      matches(query, w.full_name, w.phone, w.assigned_task, w.role)
-  );
-  const shownCustomers = customers.filter((c) => matches(query, c.full_name, c.phone));
   const count = (n: number) => (countsUnavailable ? "–" : String(n));
+  const params = { tab, q: query, status, ...(removed ? { view: "removed" } : {}) };
 
   function ask(intent: ConfirmTarget["intent"], id: string, name: string, detail: string) {
     setNotice("");
@@ -240,17 +221,22 @@ export function WorkersClient({
     setTarget(null);
     setNotice(message);
   }
-  function switchTab(next: "workers" | "customers") {
-    setTab(next);
-    setQuery("");
-  }
 
   const stats = [
-    ["Total workers", workers.length + pendingRequests.length],
-    ["Approved", approved],
-    ["Pending approval", pendingRequests.length],
-    ["Customers", customerTotal],
+    ["Total workers", counts.workers],
+    ["Approved", counts.approved],
+    ["Pending approval", pending.total],
+    ["Customers", counts.customers],
   ] as const;
+
+  const empty = (
+    <EmptyStateBox
+      icon={Users}
+      title={query || status !== "all" ? "No matches" : "Nothing here yet"}
+      description={query || status !== "all" ? "Clear the search or status filter." : "People will appear here."}
+      minHeightClass="min-h-40"
+    />
+  );
 
   return (
     <div className="space-y-4">
@@ -265,21 +251,18 @@ export function WorkersClient({
 
       <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#E5DFD3] bg-white p-1">
         {(["workers", "customers"] as const).map((key) => (
-          <button
+          <Link
             key={key}
-            type="button"
-            aria-pressed={tab === key}
-            onClick={() => switchTab(key)}
-            className={`rounded-lg px-3 py-2.5 text-sm font-semibold ${
+            href={`/workers?tab=${key}`}
+            aria-current={tab === key ? "page" : undefined}
+            className={`rounded-lg px-3 py-2.5 text-center text-sm font-semibold ${
               tab === key ? "bg-[#0B3B2E] text-white" : "text-[#1C2120]"
             }`}
           >
             {key === "workers"
-              ? `Workers (${count(workers.length + pendingRequests.length)})${
-                  pendingRequests.length ? ` · ${pendingRequests.length} pending` : ""
-                }`
-              : `Customers (${count(customerTotal)})`}
-          </button>
+              ? `Workers (${count(counts.workers)})${pending.total ? ` · ${pending.total} pending` : ""}`
+              : `Customers (${count(counts.customers)})`}
+          </Link>
         ))}
       </div>
 
@@ -289,146 +272,97 @@ export function WorkersClient({
         </p>
       )}
 
-      <div className="flex flex-wrap gap-3">
+      {tab === "workers" && pending.total > 0 && (
+        <SurfaceCard className="space-y-3">
+          <h2 className="text-base font-semibold text-[#1C2120]">Waiting for your approval ({pending.total})</h2>
+          {pending.rows.map((request) => (
+            <PendingRequestCard key={request.id} request={request} onDone={setNotice} />
+          ))}
+          <Pager path="/workers" params={params} pageKey="pp" page={pending.page} total={pending.total} />
+        </SurfaceCard>
+      )}
+
+      <Form key={`${query}-${status}`} action="/workers" className="flex flex-wrap gap-3">
+        <input type="hidden" name="tab" value={tab} />
+        {removed && <input type="hidden" name="view" value="removed" />}
         <label className="flex min-w-48 flex-1 items-center gap-2 rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-2">
           <Search className="h-4 w-4 text-[#5C6662]" aria-hidden="true" />
           <input
             type="search"
+            name="q"
             aria-label={`Search ${tab}`}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            defaultValue={query}
             placeholder="Search by name or phone..."
             className="w-full bg-transparent text-xs text-[#1C2120] focus:outline-none"
           />
         </label>
-        {tab === "workers" && (
+        {tab === "workers" && !removed && (
           <select
+            name="status"
             aria-label="Filter team by status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            defaultValue={status}
             className="rounded-xl border border-[#E5DFD3] bg-white px-3.5 py-2 text-xs text-[#1C2120]"
           >
-            <option value="ALL">All statuses</option>
-            <option value="ACTIVE">Active only</option>
-            <option value="INACTIVE">Inactive only</option>
+            <option value="all">All statuses</option>
+            <option value="active">Active only</option>
+            <option value="inactive">Inactive only</option>
           </select>
         )}
-      </div>
+        <button type="submit" className={PRIMARY}>Search</button>
+      </Form>
 
-      {tab === "workers" ? (
-        <>
-          {pendingRequests.length > 0 && (
-            <SurfaceCard className="space-y-3">
-              <h2 className="text-base font-semibold text-[#1C2120]">
-                Waiting for your approval ({pendingRequests.length})
-              </h2>
-              {pendingRequests.map((request) => (
-                <PendingRequestCard key={request.id} request={request} onDone={setNotice} />
-              ))}
-            </SurfaceCard>
-          )}
+      <SurfaceCard className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-[#1C2120]">
+            {tab === "workers"
+              ? removed ? "Former workers" : "Workers and owners"
+              : removed ? "Archived customers" : "Customers"} ({main.total})
+          </h2>
+          <Link
+            href={`/workers?tab=${tab}${removed ? "" : "&view=removed"}`}
+            className="text-xs font-semibold text-[#0B3B2E] underline"
+          >
+            {removed ? "Back to current" : tab === "workers" ? "Show former workers" : "Show archived"}
+          </Link>
+        </div>
 
-          <SurfaceCard className="space-y-3">
-            <h2 className="text-base font-semibold text-[#1C2120]">Workers and owners</h2>
-            {shownTeam.length === 0 ? (
-              <EmptyStateBox
-                icon={Users}
-                title={team.length === 0 ? "No workers yet" : "No matching people"}
-                description={
-                  team.length === 0
-                    ? "Workers ask for access from the Worker tab on the login page."
-                    : "Clear the search or status filter."
-                }
-                minHeightClass="min-h-40"
+        {main.rows.length === 0 && empty}
+
+        {tab === "workers" &&
+          (main.rows as WorkerProfileRow[]).map((w) =>
+            removed ? (
+              <PersonLine
+                key={w.id}
+                name={w.full_name}
+                detail={w.phone ?? "no phone"}
+                action="Restore"
+                onClick={() => ask("restore_worker", w.id, w.full_name, w.phone ?? "no phone")}
               />
             ) : (
-              shownTeam.map((worker) => (
-                <WorkerRowEditor
-                  key={worker.id}
-                  worker={worker}
-                  isSelf={worker.id === currentUserId}
-                  onRemove={() =>
-                    ask("offboard_worker", worker.id, worker.full_name, `Worker · ${worker.phone ?? "no phone"}`)
-                  }
-                />
-              ))
-            )}
-          </SurfaceCard>
-
-          {former.length > 0 && (
-            <details className="rounded-xl border border-[#E5DFD3] bg-white p-4">
-              <summary className="cursor-pointer text-sm font-semibold">Former workers ({former.length})</summary>
-              <div className="mt-3 space-y-2">
-                {former
-                  .filter((w) => matches(query, w.full_name, w.phone))
-                  .map((w) => (
-                    <PersonLine
-                      key={w.id}
-                      name={w.full_name}
-                      detail={w.phone ?? "no phone"}
-                      action="Restore"
-                      onClick={() => ask("restore_worker", w.id, w.full_name, w.phone ?? "no phone")}
-                    />
-                  ))}
-              </div>
-            </details>
-          )}
-        </>
-      ) : (
-        <>
-          <SurfaceCard className="space-y-2">
-            <h2 className="text-base font-semibold text-[#1C2120]">Customers</h2>
-            {customerTotal > customers.length && (
-              <p className="text-xs text-[#5C6662]">
-                Showing {customers.length} of {customerTotal}. Search covers only these.
-              </p>
-            )}
-            {shownCustomers.length === 0 ? (
-              <EmptyStateBox
-                icon={Users}
-                title={customers.length === 0 ? "No customers yet" : "No matching customers"}
-                description={
-                  customers.length === 0
-                    ? "Customers appear after phone sign-in or when added on the Customers page."
-                    : "Clear the search."
-                }
-                minHeightClass="min-h-40"
+              <WorkerRowEditor
+                key={w.id}
+                worker={w}
+                isSelf={w.id === currentUserId}
+                onRemove={() => ask("offboard_worker", w.id, w.full_name, `Worker · ${w.phone ?? "no phone"}`)}
               />
-            ) : (
-              shownCustomers.map((c) => (
-                <PersonLine
-                  key={c.id}
-                  name={c.full_name}
-                  detail={`${c.phone}${c.user_id ? " · has app login" : ""}`}
-                  action="Remove"
-                  onClick={() => ask("remove_customer", c.id, c.full_name, `Customer · ${c.phone}`)}
-                />
-              ))
-            )}
-          </SurfaceCard>
-
-          {archivedCustomers.length > 0 && (
-            <details className="rounded-xl border border-[#E5DFD3] bg-white p-4">
-              <summary className="cursor-pointer text-sm font-semibold">
-                Archived customers ({archivedCustomers.length})
-              </summary>
-              <div className="mt-3 space-y-2">
-                {archivedCustomers
-                  .filter((c) => matches(query, c.full_name, c.phone))
-                  .map((c) => (
-                    <PersonLine
-                      key={c.id}
-                      name={c.full_name}
-                      detail={c.phone}
-                      action="Restore"
-                      onClick={() => ask("restore_customer", c.id, c.full_name, c.phone)}
-                    />
-                  ))}
-              </div>
-            </details>
+            )
           )}
-        </>
-      )}
+
+        {tab === "customers" &&
+          (main.rows as CustomerRow[]).map((c) => (
+            <PersonLine
+              key={c.id}
+              name={c.full_name}
+              detail={`${c.phone}${c.user_id ? " · has app login" : ""}`}
+              action={removed ? "Restore" : "Remove"}
+              onClick={() =>
+                ask(removed ? "restore_customer" : "remove_customer", c.id, c.full_name, `Customer · ${c.phone}`)
+              }
+            />
+          ))}
+
+        <Pager path="/workers" params={params} page={main.page} total={main.total} />
+      </SurfaceCard>
 
       {target && (
         <ConfirmDialog
