@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { requireOwnerAccess } from "@/lib/guards";
 import { createClient } from "@/lib/supabase/server";
+import { fetchPeople, firstParam, pageParam, type PeopleList, type PeoplePage } from "@/lib/people";
 import {
   WorkersClient,
   type CustomerRow,
@@ -8,19 +9,28 @@ import {
   type WorkerProfileRow,
 } from "./WorkersClient";
 
-const LIST_LIMIT = 500;
-const CUSTOMER_COLUMNS = "id, full_name, phone, user_id, archived_at";
+const EMPTY = { rows: [], total: 0, page: 1, error: null };
 
-export default async function WorkersPage() {
+export default async function WorkersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await connection();
   const ctx = await requireOwnerAccess();
+  const params = await searchParams;
+  const tab = firstParam(params.tab) === "customers" ? "customers" : "workers";
+  const removed = firstParam(params.view) === "removed";
+  const query = firstParam(params.q).slice(0, 80);
+  const rawStatus = firstParam(params.status);
+  const status = rawStatus === "active" || rawStatus === "inactive" ? rawStatus : "all";
+  const list: PeopleList =
+    tab === "workers" ? (removed ? "former" : "team") : removed ? "archived" : "customers";
   const supabase = await createClient();
 
-  let staff: WorkerProfileRow[] = [];
-  let pendingRequests: WorkerAccessRequestRow[] = [];
-  let customers: CustomerRow[] = [];
-  let archivedCustomers: CustomerRow[] = [];
-  let customerTotal = 0;
+  let main: PeoplePage<WorkerProfileRow | CustomerRow> = EMPTY;
+  let pending: PeoplePage<WorkerAccessRequestRow> = EMPTY;
+  const counts = { workers: 0, approved: 0, customers: 0 };
   const loadErrors: string[] = [];
 
   if (!supabase) {
@@ -28,46 +38,33 @@ export default async function WorkersPage() {
       "Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY, then rebuild."
     );
   } else {
-    const [staffRes, requestRes, customerRes, archivedRes] = await Promise.all([
+    const workerCount = () =>
       supabase
         .from("profiles")
-        .select("id, full_name, role, phone, is_active, assigned_task, offboarded_at")
-        .in("role", ["owner", "worker"])
-        .order("created_at", { ascending: true })
-        .limit(LIST_LIMIT),
-      supabase
-        .from("worker_access_requests")
-        .select("id, user_id, phone, full_name")
-        .eq("status", "pending")
-        .order("requested_at", { ascending: false })
-        .limit(LIST_LIMIT),
-      supabase
-        .from("customers")
-        .select(CUSTOMER_COLUMNS, { count: "exact" })
-        .is("archived_at", null)
-        .order("full_name", { ascending: true })
-        .limit(LIST_LIMIT),
-      supabase
-        .from("customers")
-        .select(CUSTOMER_COLUMNS)
-        .not("archived_at", "is", null)
-        .order("archived_at", { ascending: false })
-        .limit(LIST_LIMIT),
+        .select("id", { count: "exact", head: true })
+        .eq("role", "worker")
+        .is("offboarded_at", null);
+    const [mainRes, pendingRes, workers, approved, customers] = await Promise.all([
+      fetchPeople<WorkerProfileRow | CustomerRow>(supabase, list, {
+        query,
+        status,
+        page: pageParam(params.page),
+      }),
+      fetchPeople<WorkerAccessRequestRow>(supabase, "pending", { page: pageParam(params.pp) }),
+      workerCount(),
+      workerCount().eq("is_active", true),
+      supabase.from("customers").select("id", { count: "exact", head: true }).is("archived_at", null),
     ]);
 
-    staff = (staffRes.data ?? []) as WorkerProfileRow[];
-    pendingRequests = (requestRes.data ?? []) as WorkerAccessRequestRow[];
-    customers = (customerRes.data ?? []) as CustomerRow[];
-    archivedCustomers = (archivedRes.data ?? []) as CustomerRow[];
-    customerTotal = customerRes.count ?? customers.length;
+    main = mainRes;
+    pending = pendingRes;
+    counts.workers = workers.count ?? 0;
+    counts.approved = approved.count ?? 0;
+    counts.customers = customers.count ?? 0;
 
-    for (const [label, error] of [
-      ["Workers", staffRes.error],
-      ["Approval requests", requestRes.error],
-      ["Customers", customerRes.error],
-      ["Removed customers", archivedRes.error],
-    ] as const) {
-      if (error) loadErrors.push(`${label} could not be loaded: ${error.message}`);
+    const errors = [main.error, pending.error, workers.error?.message, approved.error?.message, customers.error?.message];
+    for (const message of new Set(errors)) {
+      if (message) loadErrors.push(`Could not load data: ${message}`);
     }
   }
 
@@ -91,12 +88,15 @@ export default async function WorkersPage() {
       )}
 
       <WorkersClient
+        key={`${tab}-${removed}`}
         currentUserId={ctx.userId}
-        staff={staff}
-        pendingRequests={pendingRequests}
-        customers={customers}
-        archivedCustomers={archivedCustomers}
-        customerTotal={customerTotal}
+        tab={tab}
+        removed={removed}
+        query={query}
+        status={status}
+        main={main}
+        pending={pending}
+        counts={counts}
         countsUnavailable={loadErrors.length > 0}
       />
     </div>
